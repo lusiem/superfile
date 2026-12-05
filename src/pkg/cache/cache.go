@@ -104,3 +104,11 @@ func (c *Cache[T]) evictOldest() {
 		delete(c.cache, oldestKey)
 	}
 }
+
+// Clear removes every entry, for when cached values are no longer valid,
+// such as encoded images after the terminal's cell size changed.
+func (c *Cache[T]) Clear() {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	c.cache = make(map[string]cacheItemInternal[T])
+}

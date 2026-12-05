@@ -55,15 +55,21 @@ func InitialModel(firstPanelPaths []string, firstUseCheck bool) tea.Model {
 // disk, is being done in at the creation of model of object. Right now creation of model object
 // and its initialization isn't well separated.
 func (m *model) Init() tea.Cmd {
-	var sixelQueryCmd tea.Cmd
+	var sixelQueryCmd, cellSizeQueryCmd tea.Cmd
 	if filepreview.ShouldQuerySixelSupport() {
 		// The reply arrives as a uv.PrimaryDeviceAttributesEvent.
 		sixelQueryCmd = tea.Raw(ansi.RequestPrimaryDeviceAttributes)
+		// Sixel images are measured in pixels, so their size depends on the
+		// terminal's cell size. ioctl gives it on most terminals, but not all
+		// of them fill the pixel fields in, so ask the terminal too. The reply
+		// arrives as a uv.CellSizeEvent.
+		cellSizeQueryCmd = tea.Raw(ansi.WindowOp(ansi.RequestCellSizeWinOp))
 	}
 	return tea.Batch(
 		textinput.Blink, // Assuming textinput.Blink is a valid command
 		processCmdToTeaCmd(m.processBarModel.GetListenCmd()),
 		sixelQueryCmd,
+		cellSizeQueryCmd,
 	)
 }
 
@@ -100,6 +106,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// arrived used ANSI, so render the preview again if Sixel is now
 		// available.
 		forcePreviewRender = filepreview.SetSixelSupport(msg)
+	case uv.CellSizeEvent:
+		// Reply to the cell size query sent in Init. An image encoded for a
+		// different cell size is the wrong shape, so render it again.
+		forcePreviewRender = m.fileModel.FilePreview.SetTerminalCellSize(msg.Width, msg.Height)
 	case tea.MouseMsg:
 		m.handleMouseMsg(msg)
 	case tea.KeyPressMsg:
