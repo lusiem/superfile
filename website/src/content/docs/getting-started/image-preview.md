@@ -31,11 +31,15 @@ superfile uses the Kitty graphics protocol when `TERM` or `TERM_PROGRAM` is one 
 kitty  xterm-kitty  ghostty  WezTerm  iTerm2  Konsole  WarpTerminal
 ```
 
-In Windows Terminal 1.22 or later, superfile uses Sixel. It asks Windows Terminal whether it supports Sixel, so older versions keep using half-blocks. This includes WSL running inside Windows Terminal, but not tmux or another terminal started from it.
+Otherwise superfile asks the terminal whether it supports Sixel, and uses Sixel if it says yes. Windows Terminal 1.22 or later, foot, xterm with `-ti vt340`, mlterm, contour, WezTerm and others answer yes; terminals without Sixel, including older Windows Terminal versions, keep using half-blocks. This includes WSL inside Windows Terminal, and tmux when it was built with Sixel support and runs in a Sixel terminal.
 
-Everywhere else, including inside tmux, images are drawn with colored half-block characters.
+GNU screen and Zellij answer the question on the terminal's behalf and then don't pass the images through, so superfile uses half-blocks there.
 
-To choose the method yourself, set [`image_renderer`](/configure/superfile-config#image_renderer) to `"kitty"`, `"sixel"` or `"ansi"` (half-blocks). You can try `"sixel"` in other terminals that support Sixel, but it is only tested in Windows Terminal. Elsewhere, images may be the wrong size or leave marks behind.
+Sixel images are measured in pixels, so their size depends on your terminal's cell size. superfile measures it, and also asks the terminal for it, because some terminals report nothing to the first method.
+
+Everywhere else images are drawn with colored half-block characters.
+
+To choose the method yourself, set [`image_renderer`](/configure/superfile-config#image_renderer) to `"kitty"`, `"sixel"` or `"ansi"` (half-blocks). Forcing `"sixel"` skips the question, so use it only in a terminal you know supports Sixel.
 
 :::note
 

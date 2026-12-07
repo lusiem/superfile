@@ -119,3 +119,12 @@ func (m *Model) Open() {
 func (m *Model) Close() {
 	m.open = false
 }
+
+// SetTerminalCellSize passes a cell size reported by the terminal to the
+// image previewer. It returns true if the images need encoding again.
+func (m *Model) SetTerminalCellSize(width int, height int) bool {
+	if m.imagePreviewer == nil {
+		return false
+	}
+	return m.imagePreviewer.SetTerminalCellSize(width, height)
+}

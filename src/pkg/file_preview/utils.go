@@ -58,6 +58,35 @@ func (tc *TerminalCapabilities) InitTerminalCapabilities() {
 	}()
 }
 
+// SetCellSize records a cell size reported by the terminal itself, which is
+// authoritative: ioctl can report nothing at all (some terminals and some
+// multiplexers leave the pixel fields empty), and the fallback guess of
+// 10x20 then distorts every Sixel image.
+//
+// It returns true if this changed the size that was being used.
+func (tc *TerminalCapabilities) SetCellSize(width int, height int) bool {
+	if width <= 0 || height <= 0 {
+		return false
+	}
+
+	// Stop the lazy ioctl detection from overwriting this later. This must
+	// happen before taking the lock: a detection already in flight holds the
+	// lock while this would wait for it inside Do.
+	tc.cellSizeInit.Do(func() {})
+
+	tc.detectionMutex.Lock()
+	defer tc.detectionMutex.Unlock()
+
+	if tc.cellSize.PixelsPerColumn == width && tc.cellSize.PixelsPerRow == height {
+		return false
+	}
+
+	slog.Info("Terminal reported its cell size",
+		"pixels_per_column", width, "pixels_per_row", height)
+	tc.cellSize = TerminalCellSize{PixelsPerColumn: width, PixelsPerRow: height}
+	return true
+}
+
 // GetTerminalCellSize returns the current terminal cell size
 // If detection hasn't been initialized, it performs detection first
 func (tc *TerminalCapabilities) GetTerminalCellSize() TerminalCellSize {
@@ -119,6 +148,18 @@ func getDefaultCellSize() TerminalCellSize {
 // InitTerminalCapabilities initializes terminal capabilities for the ImagePreviewer
 func (p *ImagePreviewer) InitTerminalCapabilities() {
 	p.terminalCap.InitTerminalCapabilities()
+}
+
+// SetTerminalCellSize records a cell size reported by the terminal and drops
+// the images encoded for the previous one. It returns true if anything
+// changed, so the preview can be rendered again at the right size.
+func (p *ImagePreviewer) SetTerminalCellSize(width int, height int) bool {
+	if !p.terminalCap.SetCellSize(width, height) {
+		return false
+	}
+	p.cache.Clear()
+	p.sixelCache.Clear()
+	return true
 }
 
 // Windows-specific terminal detection functions

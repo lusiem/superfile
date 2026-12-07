@@ -68,14 +68,22 @@ func resetSixelSupport(t *testing.T) {
 func TestIsSixelCandidate(t *testing.T) {
 	clearTerminalEnv(t)
 
-	assert.False(t, isSixelCandidate())
-	t.Setenv("WT_SESSION", "0f6a2a1e-0000-0000-0000-000000000000")
+	// Any terminal may support Sixel; its DA1 reply decides.
 	assert.True(t, isSixelCandidate())
 
-	// WT_SESSION is inherited by multiplexers and terminals started from
-	// Windows Terminal, which may not pass Sixel through.
-	for _, env := range []string{"TERM_PROGRAM", "TMUX", "STY", "ZELLIJ"} {
+	for _, env := range []string{"WT_SESSION", "TERM_PROGRAM", "TMUX"} {
 		t.Run(env, func(t *testing.T) {
+			clearTerminalEnv(t)
+			t.Setenv(env, "set")
+			assert.True(t, isSixelCandidate())
+		})
+	}
+
+	// GNU screen and Zellij answer the query on the terminal's behalf and
+	// then do not pass Sixel data through.
+	for _, env := range []string{"STY", "ZELLIJ"} {
+		t.Run(env, func(t *testing.T) {
+			clearTerminalEnv(t)
 			t.Setenv(env, "set")
 			assert.False(t, isSixelCandidate())
 		})
@@ -101,7 +109,7 @@ func TestSixelSupportFromDA1(t *testing.T) {
 
 	// A reply with Sixel doesn't count when the terminal isn't a candidate.
 	SetSixelSupport([]int{61, 4})
-	t.Setenv("TMUX", "set")
+	t.Setenv("ZELLIJ", "set")
 	assert.False(t, isSixelCapable())
 }
 
@@ -117,11 +125,13 @@ func TestShouldQuerySixelSupport(t *testing.T) {
 	}{
 		{"auto in Windows Terminal", "auto", map[string]string{"WT_SESSION": "x"}, true},
 		{"empty config means auto", "", map[string]string{"WT_SESSION": "x"}, true},
-		{"not Windows Terminal", "auto", nil, false},
+		{"auto in any other terminal", "auto", map[string]string{"TERM": "foot"}, true},
+		{"auto inside tmux", "auto", map[string]string{"TMUX": "x"}, true},
 		{"Sixel forced by config", "sixel", map[string]string{"WT_SESSION": "x"}, false},
 		{"ANSI forced by config", "ansi", map[string]string{"WT_SESSION": "x"}, false},
 		{"Kitty terminal", "auto", map[string]string{"WT_SESSION": "x", "TERM": "xterm-kitty"}, false},
-		{"inside tmux", "auto", map[string]string{"WT_SESSION": "x", "TMUX": "x"}, false},
+		{"inside GNU screen", "auto", map[string]string{"STY": "x"}, false},
+		{"inside Zellij", "auto", map[string]string{"ZELLIJ": "x"}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

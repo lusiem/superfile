@@ -88,22 +88,18 @@ func isSixelCapable() bool {
 	return isSixelCandidate() && sixelSupported.Load()
 }
 
-// isSixelCandidate reports whether the terminal may support Sixel, before
-// asking it. Only Windows Terminal is detected for now; other terminals can
-// use the image_renderer config option.
+// isSixelCandidate reports whether it is worth asking the terminal about
+// Sixel at all. The answer to that question comes from the terminal itself
+// (see SetSixelSupport), so every terminal is a candidate except the ones
+// whose answer cannot be trusted.
 //
-// WT_SESSION is set by every Windows Terminal version, including those
-// before 1.22 without Sixel, so the terminal is also asked (see
-// ShouldQuerySixelSupport). WT_SESSION is also inherited by everything
-// started from a Windows Terminal tab. A program that inherits it may answer
-// the query itself (and say no), but a multiplexer or another terminal
-// (which sets TERM_PROGRAM; Windows Terminal doesn't) may answer for Windows
-// Terminal and still not pass Sixel through, so it is ignored there.
+// GNU screen and Zellij reply to the query themselves, on behalf of the
+// terminal they run in, and then do not pass Sixel data through. tmux is
+// different: it answers for itself too, but only reports Sixel when it was
+// built with Sixel support and the outer terminal has it, and it renders the
+// images itself, so its answer is accurate and it is left in.
 func isSixelCandidate() bool {
-	if !isWindowsTerminal() {
-		return false
-	}
-	for _, env := range []string{"TERM_PROGRAM", "TMUX", "STY", "ZELLIJ"} {
+	for _, env := range []string{"STY", "ZELLIJ"} {
 		if os.Getenv(env) != "" {
 			return false
 		}
@@ -134,6 +130,10 @@ func isWindowsTerminal() bool {
 }
 
 // sixelCellSize returns the pixel size of a cell for Sixel images.
+//
+// Everywhere else the cell size is measured (ioctl, or the terminal's own
+// report), but Windows Terminal maps Sixel pixels onto a fixed virtual cell
+// that has nothing to do with its font, so its measured size must not be used.
 func (p *ImagePreviewer) sixelCellSize() TerminalCellSize {
 	if isWindowsTerminal() {
 		return TerminalCellSize{
